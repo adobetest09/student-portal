@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  color: #1e1b4b;
+  background: #b6c2ff;
+}
+
+/* Dreamy periwinkle-lavender background */
+.portal-bg {
+  background: linear-gradient(180deg, #8fa8ff 0%, #b6c2ff 28%, #dce1ff 55%, #b79cff 82%, #6a49d8 100%);
+  min-height: 100vh;
+}
+
+/* Deep royal indigo navbar */
+.navbar-gradient {
+  background: linear-gradient(90deg, rgba(43, 26, 122, 0.94) 0%, rgba(61, 40, 166, 0.94) 50%, rgba(43, 26, 122, 0.94) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 20px rgba(32, 18, 99, 0.35);
+}
+
+/* Frosted white card */
+.portal-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 32px rgba(59, 44, 143, 0.14);
+}
+
+/* Purple-to-blue pill button */
+.portal-btn {
+  background: linear-gradient(90deg, #7c3aed 0%, #5b5be6 55%, #3b6ef6 100%);
+  box-shadow: 0 8px 20px rgba(91, 63, 214, 0.38);
+  transition: all 0.22s ease;
+}
+.portal-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(91, 63, 214, 0.48);
+}
+.portal-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.portal-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Inputs */
+.portal-input {
+  @apply w-full bg-white/90 text-ink placeholder-slate-400 font-medium rounded-2xl border border-indigo-100 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent;
+}
+
+/* Purple scrollbar */
+.letter-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.letter-scrollbar::-webkit-scrollbar-track {
+  background: rgba(124, 58, 237, 0.14);
+  border-radius: 9999px;
+}
+.letter-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #6d28d9, #4f46e5);
+  border-radius: 9999px;
+}
+
+/* ---------- Animations ---------- */
+@keyframes flowerSwayLeft {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(5deg) translateY(-3px); }
+}
+@keyframes flowerSwayRight {
+  0%, 100% { transform: rotate(4deg) translateY(0); }
+  50% { transform: rotate(-5deg) translateY(-3px); }
+}
+@keyframes petalPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px rgba(255, 182, 225, 0.65)); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 15px rgba(255, 224, 145, 0.95)); }
+}
+@keyframes fireflyFloat {
+  0%, 100% { transform: translate(0, 0) scale(0.85); opacity: 0.35; }
+  50% { transform: translate(8px, -16px) scale(1.25); opacity: 1; }
+}
+@keyframes butterflyFlutter {
+  0%, 100% { transform: translateY(0) rotate(-6deg) scaleX(1); }
+  25% { transform: translateY(-8px) rotate(4deg) scaleX(0.75); }
+  50% { transform: translateY(-14px) rotate(-3deg) scaleX(1); }
+  75% { transform: translateY(-6px) rotate(6deg) scaleX(0.75); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes orbFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(30px, -24px) scale(1.08); }
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+@keyframes floatY {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+.animate-sway-left { transform-origin: bottom center; animation: flowerSwayLeft 4.5s ease-in-out infinite; }
+.animate-sway-right { transform-origin: bottom center; animation: flowerSwayRight 5.2s ease-in-out infinite; }
+.animate-bloom { transform-origin: 50px 54px; animation: petalPulse 3.6s ease-in-out infinite; }
+.animate-firefly { animation: fireflyFloat 3.8s ease-in-out infinite; }
+.animate-butterfly { animation: butterflyFlutter 4.2s ease-in-out infinite; }
+.animate-fade-up { animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-orb { animation: orbFloat 14s ease-in-out infinite; }
+.animate-float { animation: floatY 4s ease-in-out infinite; }
+
+.stagger > * { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 0.06s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.18s; }
+.stagger > *:nth-child(5) { animation-delay: 0.24s; }
+.stagger > *:nth-child(6) { animation-delay: 0.3s; }
+
+/* Skeleton loader */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(199, 210, 254, 0.55);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: shimmer 1.3s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

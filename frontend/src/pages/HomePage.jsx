@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import SectionHeader from '../components/SectionHeader.jsx';
+import Spinner from '../components/Spinner.jsx';
+import { ImagesIllustration, VideoIllustration } from '../components/Illustrations.jsx';
+import { greeting } from '../utils/format.js';
+
+const MAX_FEEDBACK = 2000;
+
+function MediaCard({ to, label, children }) {
+  return (
+    <Link
+      to={to}
+      className="portal-card rounded-3xl p-4 sm:p-5 flex flex-col items-center justify-between hover:-translate-y-1 hover:shadow-2xl transition duration-300 group"
+    >
+      <div className="w-28 h-24 sm:w-36 sm:h-28 flex items-center justify-center my-1 group-hover:scale-105 transition-transform duration-300">
+        {children}
+      </div>
+      <span className="portal-btn w-full py-2.5 px-3 rounded-full text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 mt-2">
+        <span>{label}</span>
+        <span className="group-hover:translate-x-1 transition-transform">→</span>
+      </span>
+    </Link>
+  );
+}
+
+export default function HomePage() {
+  const { content, contentError } = useOutletContext();
+  const { student, studentApi } = useAuth();
+  const toast = useToast();
+
+  const [feedback, setFeedback] = useState('');
+  const [feedbackError, setFeedbackError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!feedback.trim()) {
+      setFeedbackError('Please write your feedback first.');
+      return;
+    }
+    setSending(true);
+    try {
+      await studentApi('/feedback', { method: 'POST', body: { message: feedback.trim() } });
+      setFeedback('');
+      setFeedbackError('');
+      setSent(true);
+      toast.success('Thank you! Your feedback has been sent.');
+      setTimeout(() => setSent(false), 4000);
+    } catch (err) {
+      setFeedbackError(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl w-full mx-auto px-4 pt-6 pb-2 space-y-5 stagger">
+      {/* Greeting */}
+      <div className="text-center sm:text-left">
+        <p className="text-indigo-900/80 text-sm font-semibold">{greeting()},</p>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+          {student?.name || 'Student'} <span className="inline-block animate-float">👋</span>
+        </h1>
+      </div>
+
+      {/* Media shortcuts */}
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
+        <MediaCard to="/gallery/images" label="See Images">
+          <ImagesIllustration className="w-full h-full drop-shadow-md" />
+        </MediaCard>
+        <MediaCard to="/gallery/videos" label="See Videos">
+          <VideoIllustration className="w-full h-full drop-shadow-md" />
+        </MediaCard>
+      </div>
+
+      {/* Admin letter */}
+      <section className="portal-card rounded-3xl p-5 sm:p-6">
+        <SectionHeader icon="📄" title={content?.letterTitle || 'Our Message'} />
+        {contentError ? (
+          <p className="text-sm text-red-600 font-semibold">⚠️ {contentError}</p>
+        ) : !content ? (
+          <div className="space-y-2.5 py-1">
+            {[100, 92, 96, 70, 88].map((w, i) => (
+              <div key={i} className="skeleton h-3.5 rounded-full" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        ) : (
+          <div className="max-h-64 overflow-y-auto letter-scrollbar pr-3 text-ink text-sm sm:text-[15px] leading-relaxed whitespace-pre-line font-medium">
+            {content.letterBody}
+          </div>
+        )}
+      </section>
+
+      {/* Feedback */}
+      <section className="portal-card rounded-3xl p-5 sm:p-6">
+        <SectionHeader icon="💬" title="Your Reply" round />
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="relative">
+            <textarea
+              rows={4}
+              value={feedback}
+              maxLength={MAX_FEEDBACK}
+              onChange={(e) => {
+                setFeedback(e.target.value);
+                if (feedbackError) setFeedbackError('');
+              }}
+              placeholder="Tum apna jawab yahan likh sakti ho, agar kuch bhi tum kahna chaho…"
+              className="portal-input text-sm sm:text-base p-3.5 resize-y min-h-[110px]"
+            />
+            <span className="absolute bottom-2.5 right-3 text-[10px] font-semibold text-slate-400">
+              {feedback.length}/{MAX_FEEDBACK}
+            </span>
+          </div>
+
+          {feedbackError && <p className="text-red-600 text-xs font-semibold">⚠️ {feedbackError}</p>}
+          {sent && (
+            <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold animate-fade-up">
+              ✅ Thank you! Your feedback has been received.
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={sending}
+            className="portal-btn w-full py-3 rounded-full text-white font-bold text-base flex items-center justify-center gap-2"
+          >
+            {sending ? (
+              <>
+                <Spinner /> Sending…
+              </>
+            ) : (
+              <span>✈️ Submit</span>
+            )}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
