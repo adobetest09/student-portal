@@ -28,45 +28,27 @@ function partsFor(messages) {
   }));
 }
 
-function splitOriginal(text) {
-  const clean = text.trim().replace(/\r\n?/g, '\n');
-  const paragraphs = clean.split(/\n[ \t]*\n(?:[ \t]*\n)*/).filter((line) => line.trim());
-  const lines = clean.split('\n').filter((line) => line.trim());
-  if (paragraphs.length === 3) return partsFor(paragraphs);
-  if (lines.length === 3) return partsFor(lines);
-  // Never guess which paragraphs belong together. Admin can mark the breaks.
-  return undefined;
-}
-
-// Reuse the original content ID as an immutable import key in a separate collection.
-// This also runs before the first PUT, even if nobody has opened the chat yet.
-export async function ensureOriginal() {
+// The previous release imported the Dec 20 letter. Never re-import a deleted entry
+// or treat a later edit to the home letter as another chat message.
+async function readOriginal() {
   const doc = await getContent();
-  let original = await PortalMessage.findById(doc._id).lean();
-  if (!original && doc.letterBody?.trim() && doc.letterBody !== DEFAULT_CONTENT.letterBody &&
-      !(await PortalMessage.exists({ kind: 'letter' }))) {
-    original = await PortalMessage.findOneAndUpdate(
-      { _id: doc._id },
-      { $setOnInsert: {
-        kind: 'original', title: doc.letterTitle, message: doc.letterBody,
-        sentAt: POSTED[0], parts: splitOriginal(doc.letterBody),
-      } },
-      { upsert: true, new: true }
-    ).lean();
-  }
+  const original = await PortalMessage.findOne({ _id: doc._id, kind: 'original' }).lean();
   return { doc, original };
 }
 
 router.get('/', requireAuth(), asyncHandler(async (req, res) => {
   if (req.user.role !== 'admin') return res.json(await getContent());
-  const { doc, original } = await ensureOriginal();
+  const { doc, original } = await readOriginal();
   res.json({ ...doc, original });
 }));
 
 // Manual correction for a letter with extra line breaks. Preserve every word and the source.
 router.patch('/original-parts', requireAuth('admin'), asyncHandler(async (req, res) => {
-  const { original } = await ensureOriginal();
+  const { original } = await readOriginal();
   if (!original) return res.status(404).json({ message: 'No original letter found.' });
+  if (original.parts?.length && original.parts.length !== 3) {
+    return res.status(409).json({ message: 'Some original messages have been deleted. Their breaks cannot be changed.' });
+  }
   const messages = req.body?.messages;
   const normalize = (text) => text.trim().replace(/\s+/g, ' ');
   if (!Array.isArray(messages) || messages.length !== 3 ||
@@ -74,8 +56,11 @@ router.patch('/original-parts', requireAuth('admin'), asyncHandler(async (req, r
       normalize(messages.join(' ')) !== normalize(original.message)) {
     return res.status(400).json({ message: 'Keep the original words in order. Divide them into three non-empty messages.' });
   }
-  const updated = await PortalMessage.findByIdAndUpdate(original._id,
-    { $set: { parts: partsFor(messages) } }, { new: true, runValidators: true }).lean();
+  const updated = await PortalMessage.findOneAndUpdate(
+    { _id: original._id, kind: 'original', message: original.message },
+    { $set: { parts: partsFor(messages) } }, { new: true, runValidators: true }
+  ).lean();
+  if (!updated) return res.status(409).json({ message: 'The archive changed. Reopen this tab.' });
   res.json(updated);
 }));
 
@@ -89,24 +74,20 @@ router.put('/', requireAuth('admin'), asyncHandler(async (req, res) => {
     return res.status(400).json({ message: 'Letter heading cannot be empty.' });
   }
 
-  const { doc, original } = await ensureOriginal();
-  // Atlas transaction keeps the home letter and chat entry together, including concurrent edits.
-  const saved = await mongoose.connection.transaction(async (session) => {
-    const current = await Content.findById(doc._id).session(session);
-    if (req.body.expectedUpdatedAt && current.updatedAt?.toISOString() !== req.body.expectedUpdatedAt) {
-      throw Object.assign(new Error('This letter changed elsewhere. Copy your edits, reopen the tab and try again.'), { status: 409 });
+  const { doc, original } = await readOriginal();
+  // Compare the timestamp and update the home content in one atomic operation.
+  // A save here must never insert a record into the chat collection.
+  const filter = { _id: doc._id };
+  if (req.body.expectedUpdatedAt) {
+    if (req.body.expectedUpdatedAt !== doc.updatedAt?.toISOString()) {
+      return res.status(409).json({ message: 'This letter changed elsewhere. Copy your edits and reopen this tab.' });
     }
-    current.set(update);
-    const publish = current.isModified('letterBody') || current.isModified('letterTitle');
-    await current.save({ session });
-    if (publish && current.letterBody?.trim()) {
-      await PortalMessage.create([{
-        kind: 'letter', title: current.letterTitle, message: current.letterBody,
-        sentAt: current.updatedAt,
-      }], { session });
-    }
-    return current.toObject();
-  });
+    filter.updatedAt = doc.updatedAt;
+  }
+  const saved = await Content.findOneAndUpdate(filter, { $set: update }, {
+    new: true, runValidators: true,
+  }).lean();
+  if (!saved) return res.status(409).json({ message: 'This letter changed elsewhere. Reopen this tab.' });
   res.json({ ...saved, original });
 }));
 

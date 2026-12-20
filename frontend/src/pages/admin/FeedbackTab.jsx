@@ -55,7 +55,7 @@ export default function FeedbackTab({ onChange }) {
   };
 
   const remove = async (id) => {
-    if (!window.confirm('Delete this feedback from the dashboard and chat?')) return;
+    if (!window.confirm('Permanently delete this student message from feedback and chat?')) return;
     try {
       await adminApi(`/feedback/${id}`, { method: 'DELETE' });
       setItems((list) => list.filter((f) => f._id !== id));
@@ -67,7 +67,7 @@ export default function FeedbackTab({ onChange }) {
   };
 
   const clearAll = async () => {
-    if (!window.confirm(`Delete ALL feedback messages from the dashboard and chats? This cannot be undone.`)) return;
+    if (!window.confirm(`Permanently delete ALL student feedback, including older entries? Teacher messages will stay in the archive.`)) return;
     try {
       await adminApi('/feedback', { method: 'DELETE' });
       setItems([]);
@@ -89,12 +89,16 @@ export default function FeedbackTab({ onChange }) {
           }}>← Feedback</button>
           <b className="text-sm text-ink break-all">Student conversation</b>
         </div>
-        <ChatHistory admin revision={revision} />
+        <ChatHistory revision={revision} onFeedbackDeleted={(id) => {
+          setItems((list) => list.filter((item) => item._id !== id));
+          onChange?.();
+        }} />
         <form onSubmit={sendReply} className="portal-card p-4 rounded-3xl space-y-3">
+          <p className="text-sm text-indigo-900">Sending a reply shows it below the home letter. Only the latest reply is visible to the student.</p>
           <textarea rows={4} disabled={sending} maxLength={20000} className="portal-input p-3 text-sm" value={reply}
             aria-label="Chat reply" placeholder="Write a chat reply…" onChange={(event) => setReply(event.target.value)} />
           <button type="submit" disabled={!reply.trim() || sending} className="portal-btn rounded-full px-5 py-2 text-sm text-white font-bold">
-            {sending ? 'Sending…' : 'Send chat reply'}
+            {sending ? 'Sending…' : 'Send reply to student'}
           </button>
         </form>
       </div>
@@ -105,13 +109,13 @@ export default function FeedbackTab({ onChange }) {
     <div className="portal-card rounded-3xl p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-extrabold text-base text-ink">💬 Student feedback ({items.length})</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button onClick={load} className="px-3.5 py-1.5 rounded-full bg-white text-ink text-xs font-bold hover:bg-slate-50">
             ↻ Refresh
           </button>
           {items.length > 0 && (
             <button onClick={clearAll} className="px-3.5 py-1.5 rounded-full bg-red-50 text-red-600 text-xs font-bold hover:bg-red-100">
-              🗑️ Delete all
+              Delete all feedback
             </button>
           )}
         </div>
@@ -120,7 +124,7 @@ export default function FeedbackTab({ onChange }) {
       <button onClick={() => setActive(true)} className="portal-btn rounded-full px-5 py-2.5 text-sm text-white font-bold">
         Open chat &amp; reply
       </button>
-      <p className="text-xs text-slate-600">All messages are visible to anyone with the student password. Keep it private to this student.</p>
+      <p className="text-xs text-slate-600">Only admins can open the full conversation. Students can see their two most recent submissions.</p>
 
       {items.length > 3 && (
         <input

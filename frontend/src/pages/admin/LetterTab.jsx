@@ -78,7 +78,7 @@ export default function LetterTab() {
       const updated = await adminApi('/content', { method: 'PUT', body });
       setOriginal(updated);
       setForm(updated);
-      toast.success('Saved! Students will see the new text on their next login.');
+      toast.success('Home page saved. No chat message was added.');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -89,10 +89,10 @@ export default function LetterTab() {
   return (
     <form onSubmit={save} className="portal-card rounded-3xl p-5 sm:p-6 space-y-5">
       <p className="text-sm text-indigo-900 font-semibold">
-        Changing the heading or message adds a new letter to the chat.
-        Use Feedback → Open chat &amp; reply to send a message without replacing the home letter.
+        Save Changes updates the student’s home page only.
+        Manage older messages separately under Feedback.
       </p>
-      {original.original && (
+      {original.original && (!original.original.parts?.length || original.original.parts.length === 3) && (
         <details className="bg-white/80 border border-indigo-100 rounded-2xl p-4 text-sm">
           <summary className="font-bold cursor-pointer text-indigo-900">
             Original messages · 20 Dec 2026 · {original.original.parts?.length === 3 ? 'Review split' : 'Set message breaks'}

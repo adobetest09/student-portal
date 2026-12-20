@@ -13,6 +13,8 @@ export const DEFAULT_CONTENT = {
 const contentSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'main', unique: true },
+    // Only an explicit reply can set this pointer. Home letter edits never touch it.
+    latestReplyId: { type: mongoose.Schema.Types.ObjectId, ref: 'PortalMessage', select: false },
     letterTitle: { type: String, default: DEFAULT_CONTENT.letterTitle, maxlength: 120 },
     letterBody: { type: String, default: DEFAULT_CONTENT.letterBody, maxlength: 20000 },
     gallerySubtitle: { type: String, default: DEFAULT_CONTENT.gallerySubtitle, maxlength: 200 },

@@ -1,12 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import ChatHistory from '../components/ChatHistory.jsx';
 import SectionHeader from '../components/SectionHeader.jsx';
 import Spinner from '../components/Spinner.jsx';
 import { ImagesIllustration, VideoIllustration } from '../components/Illustrations.jsx';
-import { greeting } from '../utils/format.js';
+import { greeting, formatPortalTime } from '../utils/format.js';
 
 const MAX_FEEDBACK = 2000;
 
@@ -33,6 +32,35 @@ export default function HomePage() {
   const toast = useToast();
 
   const [revision, setRevision] = useState(0);
+  const [recent, setRecent] = useState(null);
+  const [recentError, setRecentError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    let latest = 0;
+    async function refresh() {
+      const current = ++latest;
+      try {
+        const data = await studentApi('/feedback/recent');
+        if (active && current === latest) {
+          setRecent(data);
+          setRecentError('');
+        }
+      } catch (err) {
+        if (active && current === latest) {
+          setRecent(null);
+          setRecentError(err.message);
+        }
+      }
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [studentApi, revision]);
+
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState('');
   const [sending, setSending] = useState(false);
@@ -64,15 +92,6 @@ export default function HomePage() {
     <div className="max-w-2xl w-full mx-auto px-4 pt-6 pb-2 space-y-5 stagger">
       {/* Greeting */}
       <div className="text-center sm:text-left">
-        <button type="button" onClick={() => {
-          const section = document.getElementById('all-chats');
-          const conversation = section?.querySelector('[role="region"]');
-          if (conversation) conversation.scrollTop = conversation.scrollHeight;
-          section?.scrollIntoView({ block: 'start' });
-        }}
-          className="sm:float-right mb-2 px-4 py-2 text-indigo-900 font-bold text-sm rounded-full bg-white/80 shadow-sm">
-          All the Chats ↓
-        </button>
         <p className="text-indigo-900/80 text-sm font-semibold">{greeting()},</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           {student?.name || 'Student'} <span className="inline-block animate-float">👋</span>
@@ -105,9 +124,18 @@ export default function HomePage() {
             {content.letterBody}
           </div>
         )}
+        {recent?.reply && (
+          <div className="mt-4 border-t border-indigo-200 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <h3 className="text-sm font-bold text-indigo-900">Latest teacher reply</h3>
+              <time dateTime={recent.reply.sentAt} className="text-xs text-indigo-700">
+                {formatPortalTime(recent.reply.sentAt)}
+              </time>
+            </div>
+            <p dir="auto" className="mt-2 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{recent.reply.message}</p>
+          </div>
+        )}
       </section>
-
-      <ChatHistory revision={revision} />
 
       {/* Feedback */}
       <section className="portal-card rounded-3xl p-5 sm:p-6">
@@ -152,6 +180,24 @@ export default function HomePage() {
             )}
           </button>
         </form>
+        {(recent?.items?.length > 0 || recentError) && (
+          <div className="mt-5 border-t border-indigo-200 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-sm text-indigo-900">Your recent replies</h3>
+              <button type="button" onClick={() => setRevision((value) => value + 1)}
+                className="rounded-full bg-white text-indigo-800 font-bold text-xs px-3 py-2">↻ Refresh</button>
+            </div>
+            {recentError && <p role="alert" className="text-xs mt-2 text-red-700">{recentError}</p>}
+            {recent?.items?.map((item) => (
+              <article key={item._id} className="rounded-2xl bg-white/90 p-3.5 mt-2 border border-indigo-100">
+                <time dateTime={item.createdAt} className="block text-xs text-indigo-700 font-semibold">
+                  {formatPortalTime(item.createdAt)}
+                </time>
+                <p dir="auto" className="mt-1 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{item.message}</p>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

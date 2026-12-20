@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import Content from '../models/Content.js';
 import PortalMessage from '../models/PortalMessage.js';
-import { ensureOriginal } from './content.routes.js';
 import Feedback from '../models/Feedback.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -21,6 +21,17 @@ router.post(
     res.status(201).json(doc);
   })
 );
+
+// One student account. Enforce the two-message limit here, regardless of client parameters.
+router.get('/recent', requireAuth('student'), asyncHandler(async (req, res) => {
+  const [items, home] = await Promise.all([
+    Feedback.find({}, 'message createdAt').sort({ createdAt: -1, _id: -1 }).limit(2).lean(),
+    Content.findOne({ key: 'main' }).select('latestReplyId')
+      .populate({ path: 'latestReplyId', match: { kind: 'reply' }, select: 'message sentAt -_id' }).lean(),
+  ]);
+  // No fallback to older replies when the displayed reply is deleted.
+  res.set('Cache-Control', 'private, no-store').json({ items, reply: home?.latestReplyId || null });
+}));
 
 // GET /api/feedback  (admin)
 router.get(
@@ -58,14 +69,71 @@ router.delete(
 router.post('/reply', requireAuth('admin'), asyncHandler(async (req, res) => {
   const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (!message || message.length > 20000) return res.status(400).json({ message: 'Enter 1 to 20,000 characters.' });
-  const saved = await PortalMessage.create({ kind: 'reply', message, sentAt: new Date() });
-  res.status(201).json({ id: saved._id });
+  const id = await mongoose.connection.transaction(async (session) => {
+    const [saved] = await PortalMessage.create([{ kind: 'reply', message, sentAt: new Date() }], { session });
+    const result = await Content.updateOne({ key: 'main' }, { $set: { latestReplyId: saved._id } },
+      { session, timestamps: false });
+    if (!result.matchedCount) {
+      throw Object.assign(new Error('Open Message & Text once before sending a reply.'), { status: 409 });
+    }
+    return saved._id;
+  });
+  res.status(201).json({ id });
+}));
+
+// Only the admin can delete teacher messages. Feedback uses the existing admin
+// DELETE /:id route. A chat deletion never changes the current home letter.
+router.delete('/chat/:kind/:id', requireAuth('admin'), asyncHandler(async (req, res) => {
+  const { kind, id } = req.params;
+  if (!['reply', 'letter', 'original'].includes(kind) || !mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ message: 'Invalid chat entry.' });
+  }
+  const missing = () => res.status(404).json({ message: 'Message no longer available. Refresh the chat.' });
+  if (kind !== 'original') {
+    const removed = await mongoose.connection.transaction(async (session) => {
+      const entry = await PortalMessage.findOneAndDelete({ _id: id, kind }, { session });
+      if (entry && kind === 'reply') {
+        await Content.updateOne({ key: 'main', latestReplyId: entry._id },
+          { $unset: { latestReplyId: 1 } }, { session, timestamps: false });
+      }
+      return entry;
+    });
+    if (!removed) return missing();
+    return res.json({ ok: true });
+  }
+
+  // Entries imported in the previous version can be separate parts of one
+  // document. Remove exactly the selected part, including its archived text.
+  const original = await PortalMessage.findOne({
+    kind, $or: [{ _id: id }, { 'parts._id': id }],
+  }).lean();
+  if (!original) return missing();
+  const parts = original.parts || [];
+  const filter = { _id: original._id, kind };
+  if (parts.length) {
+    if (!parts.some((part) => String(part._id) === id)) return missing();
+    // Reject stale requests after a re-split or a concurrent deletion.
+    filter['parts._id'] = id;
+    filter.parts = { $size: parts.length };
+  } else {
+    filter['parts.0'] = { $exists: false };
+  }
+  const remaining = parts.filter((part) => String(part._id) !== id);
+  const changed = remaining.length
+    ? await PortalMessage.findOneAndUpdate(filter, { $set: {
+        parts: remaining,
+        message: remaining.map((part) => part.message).join('\n\n'),
+        sentAt: remaining[0].sentAt,
+      } })
+    : await PortalMessage.findOneAndDelete(filter);
+  if (!changed) return res.status(409).json({ message: 'The chat changed. Refresh and try again.' });
+  res.json({ ok: true });
 }));
 
 // Merge existing feedback, archived letters and the three original messages.
 // Use the ObjectId as a tie-breaker when several entries share a timestamp.
 const PAGE_SIZE = 40;
-router.get('/chat', requireAuth('student', 'admin'), asyncHandler(async (req, res) => {
+router.get('/chat', requireAuth('admin'), asyncHandler(async (req, res) => {
   let before = () => ({});
   let isEarlier = () => true;
   if (req.query.before !== undefined) {
@@ -76,8 +144,8 @@ router.get('/chat', requireAuth('student', 'admin'), asyncHandler(async (req, re
     isEarlier = (item) => item.sentAt < time || (+item.sentAt === +time && String(item._id) < match[2]);
   }
 
-  const [{ original }, feedback, letters] = await Promise.all([
-    ensureOriginal(),
+  const [original, feedback, letters] = await Promise.all([
+    PortalMessage.findOne({ kind: 'original' }).lean(),
     Feedback.find(before('createdAt'), 'message createdAt')
       .sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean(),
     PortalMessage.find({ kind: { $ne: 'original' }, ...before('sentAt') },
