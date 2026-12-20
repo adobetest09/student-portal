@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { allowedOrigins } from '../config/env.js';
+import { notify } from '../utils/notify.js';
 import LoginLog from '../models/LoginLog.js';
 import { safeEqual, signToken } from '../utils/auth.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -23,6 +25,18 @@ function clientInfo(req) {
   };
 }
 
+// A page load is an anonymous signal. Keep it separate from authenticated logins.
+const visitLimiter = rateLimit({
+  windowMs: 60_000, limit: 1, standardHeaders: false, legacyHeaders: false,
+  handler: (_req, res) => res.sendStatus(204),
+});
+router.post('/visit', visitLimiter, (req, res) => {
+  res.sendStatus(204);
+  if (process.env.PORTAL_VISIT_ALERTS === 'true' && allowedOrigins().includes(req.get('origin'))) {
+    void notify('Portal opened (unverified visit)');
+  }
+});
+
 // POST /api/auth/student  { name?, password }
 router.post(
   '/student',
@@ -40,6 +54,7 @@ router.post(
 
     const token = signToken({ role: 'student', name }, '8h');
     res.json({ token, user: { name, role: 'student' } });
+    void notify('Student logged in', name);
   })
 );
 
@@ -59,6 +74,7 @@ router.post(
 
     const token = signToken({ role: 'admin', name: 'Admin' }, '4h');
     res.json({ token, user: { name: 'Admin', role: 'admin' } });
+    void notify('Admin logged in');
   })
 );
 

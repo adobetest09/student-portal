@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import PortalMessage from '../models/PortalMessage.js';
+import { ensureOriginal } from './content.routes.js';
 import Feedback from '../models/Feedback.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -51,5 +53,46 @@ router.delete(
     res.json({ ok: true, deletedCount });
   })
 );
+
+// This portal has ONE student password and ONE student. Never share it with a class.
+router.post('/reply', requireAuth('admin'), asyncHandler(async (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!message || message.length > 20000) return res.status(400).json({ message: 'Enter 1 to 20,000 characters.' });
+  const saved = await PortalMessage.create({ kind: 'reply', message, sentAt: new Date() });
+  res.status(201).json({ id: saved._id });
+}));
+
+// Merge existing feedback, archived letters and the three original messages.
+// Use the ObjectId as a tie-breaker when several entries share a timestamp.
+const PAGE_SIZE = 40;
+router.get('/chat', requireAuth('student', 'admin'), asyncHandler(async (req, res) => {
+  let before = () => ({});
+  let isEarlier = () => true;
+  if (req.query.before !== undefined) {
+    const match = /^(\d{1,13})-([a-f0-9]{24})$/.exec(String(req.query.before));
+    if (!match) return res.status(400).json({ message: 'Invalid chat cursor.' });
+    const time = new Date(Number(match[1]));
+    before = (field) => ({ $or: [{ [field]: { $lt: time } }, { [field]: time, _id: { $lt: match[2] } }] });
+    isEarlier = (item) => item.sentAt < time || (+item.sentAt === +time && String(item._id) < match[2]);
+  }
+
+  const [{ original }, feedback, letters] = await Promise.all([
+    ensureOriginal(),
+    Feedback.find(before('createdAt'), 'message createdAt')
+      .sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean(),
+    PortalMessage.find({ kind: { $ne: 'original' }, ...before('sentAt') },
+      'title message sentAt kind').sort({ sentAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean(),
+  ]);
+  const initial = original?.parts?.length
+    ? original.parts.map((part) => ({ ...part, kind: 'original', title: original.title }))
+    : original ? [original] : [];
+  const merged = [
+    ...feedback.map(({ _id, message, createdAt }) => ({ _id, message, sentAt: createdAt, kind: 'feedback' })),
+    ...letters, ...initial.filter(isEarlier),
+  ].sort((a, b) => b.sentAt - a.sentAt || String(b._id).localeCompare(String(a._id)));
+  const items = merged.slice(0, PAGE_SIZE).reverse();
+  const next = merged.length > PAGE_SIZE ? items[0].sentAt.getTime() + '-' + items[0]._id : null;
+  res.set('Cache-Control', 'private, no-store').json({ items, next });
+}));
 
 export default router;

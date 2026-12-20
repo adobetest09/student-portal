@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import BackgroundOrbs from '../../components/BackgroundOrbs.jsx';
+import { formatPortalTime } from '../../utils/format.js';
 import AdminLogin from './AdminLogin.jsx';
 import LetterTab from './LetterTab.jsx';
 import MediaTab from './MediaTab.jsx';
@@ -31,8 +32,11 @@ function Dashboard() {
   const [tab, setTab] = useState('letter');
   const [stats, setStats] = useState(null);
 
+  const [statsError, setStatsError] = useState(false);
+
   const loadStats = useCallback(() => {
-    adminApi('/stats').then(setStats).catch(() => {});
+    setStatsError(false);
+    adminApi('/stats').then(setStats).catch(() => setStatsError(true));
   }, [adminApi]);
 
   useEffect(() => {
@@ -69,6 +73,20 @@ function Dashboard() {
         <StatCard icon="🎬" label="Videos" value={stats?.videos} tone="bg-violet-100" />
         <StatCard icon="💬" label="Feedback" value={stats?.feedback} tone="bg-pink-100" />
         <StatCard icon="🎓" label="Student logins" value={stats?.logins} tone="bg-amber-100" />
+      </div>
+
+      <div className="portal-card rounded-2xl px-4 py-3 mb-5 text-sm text-ink">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wide text-indigo-800">Last successful student login</h2>
+            {statsError ? 'Unable to refresh. Please try again.' : !stats ? 'Loading…' : stats.lastStudentLogin ? (
+              <p className="font-bold mt-1 break-words">
+                {stats.lastStudentLogin.name} · {formatPortalTime(stats.lastStudentLogin.createdAt)}
+              </p>
+            ) : 'No successful student logins recorded.'}
+          </div>
+          <button onClick={loadStats} className="text-xs text-indigo-800 font-bold rounded-full bg-white px-3 py-2">↻ Refresh</button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">

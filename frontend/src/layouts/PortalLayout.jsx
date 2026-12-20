@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import WelcomeBloom from '../components/WelcomeBloom.jsx';
 import Navbar from '../components/Navbar.jsx';
 import AnimatedFlowers from '../components/AnimatedFlowers.jsx';
 import BackgroundOrbs from '../components/BackgroundOrbs.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function PortalLayout() {
-  const { studentApi } = useAuth();
+  const { student, studentApi } = useAuth();
+  const [welcoming, setWelcoming] = useState(() => student.welcomeUntil > Date.now());
+  useEffect(() => {
+    const timer = setTimeout(() => setWelcoming(false), Math.max(0, student.welcomeUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [student.welcomeUntil]);
   const location = useLocation();
   const [content, setContent] = useState(null);
   const [contentError, setContentError] = useState('');
@@ -24,6 +30,8 @@ export default function PortalLayout() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [location.pathname]);
+
+  if (welcoming) return <WelcomeBloom name={student.name} />;
 
   const motto = location.pathname.startsWith('/gallery') ? content?.galleryMotto : content?.homeMotto;
 

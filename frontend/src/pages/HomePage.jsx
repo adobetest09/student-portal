@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import ChatHistory from '../components/ChatHistory.jsx';
 import SectionHeader from '../components/SectionHeader.jsx';
 import Spinner from '../components/Spinner.jsx';
 import { ImagesIllustration, VideoIllustration } from '../components/Illustrations.jsx';
@@ -31,6 +32,7 @@ export default function HomePage() {
   const { student, studentApi } = useAuth();
   const toast = useToast();
 
+  const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState('');
   const [sending, setSending] = useState(false);
@@ -47,6 +49,7 @@ export default function HomePage() {
       await studentApi('/feedback', { method: 'POST', body: { message: feedback.trim() } });
       setFeedback('');
       setFeedbackError('');
+      setRevision((value) => value + 1);
       setSent(true);
       toast.success('Thank you! Your feedback has been sent.');
       setTimeout(() => setSent(false), 4000);
@@ -61,6 +64,15 @@ export default function HomePage() {
     <div className="max-w-2xl w-full mx-auto px-4 pt-6 pb-2 space-y-5 stagger">
       {/* Greeting */}
       <div className="text-center sm:text-left">
+        <button type="button" onClick={() => {
+          const section = document.getElementById('all-chats');
+          const conversation = section?.querySelector('[role="region"]');
+          if (conversation) conversation.scrollTop = conversation.scrollHeight;
+          section?.scrollIntoView({ block: 'start' });
+        }}
+          className="sm:float-right mb-2 px-4 py-2 text-indigo-900 font-bold text-sm rounded-full bg-white/80 shadow-sm">
+          All the Chats ↓
+        </button>
         <p className="text-indigo-900/80 text-sm font-semibold">{greeting()},</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           {student?.name || 'Student'} <span className="inline-block animate-float">👋</span>
@@ -95,12 +107,15 @@ export default function HomePage() {
         )}
       </section>
 
+      <ChatHistory revision={revision} />
+
       {/* Feedback */}
       <section className="portal-card rounded-3xl p-5 sm:p-6">
         <SectionHeader icon="💬" title="Your Reply" round />
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="relative">
             <textarea
+              disabled={sending}
               rows={4}
               value={feedback}
               maxLength={MAX_FEEDBACK}

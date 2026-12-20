@@ -31,7 +31,10 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   return data;
 }
 
-/** Wakes up the Render free-tier server (it sleeps after inactivity). */
+// One wake-up request per page load, even in React Strict Mode or on logout.
+let pinged = false;
 export function pingServer() {
-  fetch(`${API_BASE}/api/health`).catch(() => {});
+  if (pinged) return;
+  pinged = true;
+  fetch(`${API_BASE}/api/auth/visit`, { method: 'POST' }).catch(() => {});
 }

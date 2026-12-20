@@ -74,3 +74,13 @@ export function greeting() {
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+// These timeline entries use the same zone as the original teacher messages.
+const portalTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric',
+  hour: 'numeric', minute: '2-digit', hour12: true,
+});
+
+export function formatPortalTime(value) {
+  return value ? portalTime.format(new Date(value)) + ' IST' : '';
+}

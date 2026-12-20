@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
+import ChatHistory from '../../components/ChatHistory.jsx';
 import Spinner from '../../components/Spinner.jsx';
 import { formatDateTime, timeAgo } from '../../utils/format.js';
 
@@ -9,6 +10,10 @@ export default function FeedbackTab({ onChange }) {
   const toast = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [active, setActive] = useState(false);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
@@ -33,8 +38,24 @@ export default function FeedbackTab({ onChange }) {
     return items.filter((f) => f.message.toLowerCase().includes(q) || f.studentName.toLowerCase().includes(q));
   }, [items, search]);
 
+  const sendReply = async (event) => {
+    event.preventDefault();
+    if (!reply.trim() || sending) return;
+    setSending(true);
+    try {
+      await adminApi('/feedback/reply', { method: 'POST', body: { message: reply.trim() } });
+      setRevision((value) => value + 1);
+      setReply('');
+      toast.success('Chat reply sent.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   const remove = async (id) => {
-    if (!window.confirm('Delete this feedback?')) return;
+    if (!window.confirm('Delete this feedback from the dashboard and chat?')) return;
     try {
       await adminApi(`/feedback/${id}`, { method: 'DELETE' });
       setItems((list) => list.filter((f) => f._id !== id));
@@ -46,7 +67,7 @@ export default function FeedbackTab({ onChange }) {
   };
 
   const clearAll = async () => {
-    if (!window.confirm(`Delete ALL ${items.length} feedback messages? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ALL feedback messages from the dashboard and chats? This cannot be undone.`)) return;
     try {
       await adminApi('/feedback', { method: 'DELETE' });
       setItems([]);
@@ -56,6 +77,29 @@ export default function FeedbackTab({ onChange }) {
       toast.error(err.message);
     }
   };
+
+  if (active) {
+    return (
+      <div className="space-y-3 max-w-2xl mx-auto">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <button disabled={sending} className="px-4 py-2 text-sm font-bold text-ink bg-white rounded-full" onClick={() => {
+            if (reply.trim() && !window.confirm('Discard this unsent reply?')) return;
+            setActive(false);
+            setReply('');
+          }}>← Feedback</button>
+          <b className="text-sm text-ink break-all">Student conversation</b>
+        </div>
+        <ChatHistory admin revision={revision} />
+        <form onSubmit={sendReply} className="portal-card p-4 rounded-3xl space-y-3">
+          <textarea rows={4} disabled={sending} maxLength={20000} className="portal-input p-3 text-sm" value={reply}
+            aria-label="Chat reply" placeholder="Write a chat reply…" onChange={(event) => setReply(event.target.value)} />
+          <button type="submit" disabled={!reply.trim() || sending} className="portal-btn rounded-full px-5 py-2 text-sm text-white font-bold">
+            {sending ? 'Sending…' : 'Send chat reply'}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="portal-card rounded-3xl p-5 sm:p-6 space-y-4">
@@ -72,6 +116,11 @@ export default function FeedbackTab({ onChange }) {
           )}
         </div>
       </div>
+
+      <button onClick={() => setActive(true)} className="portal-btn rounded-full px-5 py-2.5 text-sm text-white font-bold">
+        Open chat &amp; reply
+      </button>
+      <p className="text-xs text-slate-600">All messages are visible to anyone with the student password. Keep it private to this student.</p>
 
       {items.length > 3 && (
         <input

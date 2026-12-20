@@ -21,12 +21,16 @@ export default function LetterTab() {
   const [original, setOriginal] = useState(null);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [parts, setParts] = useState([]);
   const [preview, setPreview] = useState(false);
 
   const load = useCallback(() => {
     adminApi('/content')
       .then((data) => {
         setOriginal(data);
+        if (data.original) {
+          setParts(data.original.parts?.map((part) => part.message) || [data.original.message, '', '']);
+        }
         setForm(data);
       })
       .catch((e) => toast.error(e.message));
@@ -48,11 +52,29 @@ export default function LetterTab() {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const dirty = FIELDS.some((f) => form[f] !== original[f]);
 
+  const saveParts = async () => {
+    setSaving(true);
+    try {
+      const entry = await adminApi('/content/original-parts', {
+        method: 'PATCH', body: { messages: parts },
+      });
+      setOriginal((data) => ({ ...data, original: entry }));
+      setForm((data) => ({ ...data, original: entry }));
+      setParts(entry.parts.map((part) => part.message));
+      toast.success('Original messages saved in chronological order.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
       const body = Object.fromEntries(FIELDS.map((f) => [f, form[f] ?? '']));
+      body.expectedUpdatedAt = original.updatedAt;
       const updated = await adminApi('/content', { method: 'PUT', body });
       setOriginal(updated);
       setForm(updated);
@@ -66,6 +88,32 @@ export default function LetterTab() {
 
   return (
     <form onSubmit={save} className="portal-card rounded-3xl p-5 sm:p-6 space-y-5">
+      <p className="text-sm text-indigo-900 font-semibold">
+        Changing the heading or message adds a new letter to the chat.
+        Use Feedback → Open chat &amp; reply to send a message without replacing the home letter.
+      </p>
+      {original.original && (
+        <details className="bg-white/80 border border-indigo-100 rounded-2xl p-4 text-sm">
+          <summary className="font-bold cursor-pointer text-indigo-900">
+            Original messages · 20 Dec 2026 · {original.original.parts?.length === 3 ? 'Review split' : 'Set message breaks'}
+          </summary>
+          <p className="mt-3 text-xs text-slate-700">Original letter, kept unchanged</p>
+          <p className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words bg-indigo-50 rounded-xl p-3">{original.original.message}</p>
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
+            Keep the original wording, newest first. Move text between the boxes if needed.
+            The chat displays the oldest message first.
+          </p>
+          {['6:10 PM', '7:20 AM', '3:31 AM'].map((time, i) => (
+            <label className="block mt-3 text-xs text-indigo-900 font-bold" key={time}>
+              {time} IST
+              <textarea rows={3} className="portal-input p-3 mt-1 text-sm" value={parts[i] ?? ''} disabled={saving}
+                onChange={(event) => setParts(parts.map((text, index) => index === i ? event.target.value : text))} />
+            </label>
+          ))}
+          <button type="button" onClick={saveParts} disabled={parts.some((text) => !text.trim()) || saving}
+            className="mt-3 bg-royal disabled:opacity-50 text-white rounded-xl font-bold px-3 py-2 text-xs">Save message breaks</button>
+        </details>
+      )}
       <Field label="Letter heading">
         <input
           value={form.letterTitle}

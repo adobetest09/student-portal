@@ -14,7 +14,7 @@ export function AuthProvider({ children }) {
 
   const loginStudent = useCallback(async (name, password) => {
     const data = await api('/auth/student', { method: 'POST', body: { name, password } });
-    setStudent({ name: data.user.name, token: data.token });
+    setStudent({ name: data.user.name, token: data.token, welcomeUntil: Date.now() + 2100 });
   }, []);
 
   const loginAdmin = useCallback(async (password) => {
