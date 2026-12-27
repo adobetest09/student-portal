@@ -94,7 +94,7 @@ export default function FeedbackTab({ onChange }) {
           onChange?.();
         }} />
         <form onSubmit={sendReply} className="portal-card p-4 rounded-3xl space-y-3">
-          <p className="text-sm text-indigo-900">Sending a reply shows it below the home letter. Only the latest reply is visible to the student.</p>
+          <p className="text-sm text-indigo-900">The student sees your two latest replies below the home letter. Deleting one can bring an earlier reply back into view.</p>
           <textarea rows={4} disabled={sending} maxLength={20000} className="portal-input p-3 text-sm" value={reply}
             aria-label="Chat reply" placeholder="Write a chat reply…" onChange={(event) => setReply(event.target.value)} />
           <button type="submit" disabled={!reply.trim() || sending} className="portal-btn rounded-full px-5 py-2 text-sm text-white font-bold">

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import Media from '../models/Media.js';
 import Content from '../models/Content.js';
 import PortalMessage from '../models/PortalMessage.js';
 import Feedback from '../models/Feedback.js';
@@ -24,13 +25,17 @@ router.post(
 
 // One student account. Enforce the two-message limit here, regardless of client parameters.
 router.get('/recent', requireAuth('student'), asyncHandler(async (req, res) => {
-  const [items, home] = await Promise.all([
+  const [items, replies, imageCount] = await Promise.all([
     Feedback.find({}, 'message createdAt').sort({ createdAt: -1, _id: -1 }).limit(2).lean(),
-    Content.findOne({ key: 'main' }).select('latestReplyId')
-      .populate({ path: 'latestReplyId', match: { kind: 'reply' }, select: 'message sentAt -_id' }).lean(),
+    // Only explicit chat replies, never home-letter versions or the original import.
+    PortalMessage.find({ kind: 'reply' }, 'message sentAt -_id')
+      .sort({ sentAt: -1, _id: -1 }).limit(2).lean(),
+    Media.countDocuments({ type: 'image' }),
   ]);
-  // No fallback to older replies when the displayed reply is deleted.
-  res.set('Cache-Control', 'private, no-store').json({ items, reply: home?.latestReplyId || null });
+  // Keep the single-reply field for older tabs during the Render/Vercel rollout.
+  res.set('Cache-Control', 'private, no-store').json({
+    items, replies, imageCount, reply: replies[0] || null,
+  });
 }));
 
 // GET /api/feedback  (admin)

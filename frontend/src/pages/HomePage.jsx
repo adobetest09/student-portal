@@ -9,7 +9,9 @@ import { greeting, formatPortalTime } from '../utils/format.js';
 
 const MAX_FEEDBACK = 2000;
 
-function MediaCard({ to, label, children }) {
+function MediaCard({ to, label, count, children }) {
+  const hasCount = Number.isInteger(count);
+  const compact = hasCount ? ' max-[380px]:px-1 max-[380px]:gap-1 max-[380px]:text-[11px]' : '';
   return (
     <Link
       to={to}
@@ -18,9 +20,15 @@ function MediaCard({ to, label, children }) {
       <div className="w-28 h-24 sm:w-36 sm:h-28 flex items-center justify-center my-1 group-hover:scale-105 transition-transform duration-300">
         {children}
       </div>
-      <span className="portal-btn w-full py-2.5 px-3 rounded-full text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 mt-2">
+      <span className={'portal-btn w-full py-2.5 px-3 rounded-full text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 mt-2' + compact}>
         <span>{label}</span>
-        <span className="group-hover:translate-x-1 transition-transform">→</span>
+        {hasCount ? (
+          <span className="inline-flex min-w-[1.25rem] justify-center rounded-full bg-white px-1.5 text-[11px] leading-4 sm:py-0.5 font-extrabold tabular-nums text-indigo-800">
+            {count}
+          </span>
+        ) : (
+          <span className="group-hover:translate-x-1 transition-transform">→</span>
+        )}
       </span>
     </Link>
   );
@@ -61,6 +69,9 @@ export default function HomePage() {
     };
   }, [studentApi, revision]);
 
+  // Also accept the previous API response while the backend is redeploying.
+  const teacherReplies = recent?.replies ?? (recent?.reply ? [recent.reply] : []);
+
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState('');
   const [sending, setSending] = useState(false);
@@ -100,7 +111,7 @@ export default function HomePage() {
 
       {/* Media shortcuts */}
       <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
-        <MediaCard to="/gallery/images" label="See Images">
+        <MediaCard to="/gallery/images" label="See Images" count={recent?.imageCount}>
           <ImagesIllustration className="w-full h-full drop-shadow-md" />
         </MediaCard>
         <MediaCard to="/gallery/videos" label="See Videos">
@@ -124,15 +135,21 @@ export default function HomePage() {
             {content.letterBody}
           </div>
         )}
-        {recent?.reply && (
+        {teacherReplies.length > 0 && (
           <div className="mt-4 border-t border-indigo-200 pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <h3 className="text-sm font-bold text-indigo-900">Latest teacher reply</h3>
-              <time dateTime={recent.reply.sentAt} className="text-xs text-indigo-700">
-                {formatPortalTime(recent.reply.sentAt)}
-              </time>
+            <h3 className="text-sm font-bold text-indigo-900">
+              {teacherReplies.length === 1 ? 'Latest teacher reply' : 'Latest teacher replies'}
+            </h3>
+            <div className="mt-2 space-y-2">
+              {teacherReplies.slice(0, 2).map((reply, index) => (
+                <div key={reply.sentAt + '-' + index} className="rounded-2xl bg-white/90 border border-indigo-100 p-3.5">
+                  <time dateTime={reply.sentAt} className="block text-xs text-indigo-700 font-semibold">
+                    {formatPortalTime(reply.sentAt)}
+                  </time>
+                  <p dir="auto" className="mt-1 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{reply.message}</p>
+                </div>
+              ))}
             </div>
-            <p dir="auto" className="mt-2 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{recent.reply.message}</p>
           </div>
         )}
       </section>
